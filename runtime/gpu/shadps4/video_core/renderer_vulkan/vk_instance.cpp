@@ -329,10 +329,23 @@ Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 physical_d
     b4s_kbase_import_hook_install(properties.vendorID);
 #endif
     BbNdraw::NoteGpuVendor(properties.vendorID); // B4S, 2026-12-10: B4S_NDRAW_NATIVE stays off on a Mali (bbport_ndraw_gate.h)
-    ASSERT_MSG(properties.apiVersion >= TargetVulkanApiVersion,
-               "Vulkan {}.{} is required, but only {}.{} is supported by device!",
-               VK_VERSION_MAJOR(TargetVulkanApiVersion), VK_VERSION_MINOR(TargetVulkanApiVersion),
-               VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion));
+    // B4S experimental probe: allow testing the next initialization stage on Vulkan 1.1
+    // devices without lying about the API version or enabling unsupported feature bits.
+    // This does NOT make the renderer Vulkan 1.1 compatible; device creation may still fail.
+    const char* vk11_bypass_env = std::getenv("BB_VK11_BYPASS");
+    const bool vk11_bypass = vk11_bypass_env && vk11_bypass_env[0] == '1';
+    if (properties.apiVersion < TargetVulkanApiVersion && vk11_bypass) {
+        LOG_WARNING(Render_Vulkan,
+                    "BB_VK11_BYPASS=1: bypassing the Vulkan API-version assertion for diagnostics only "
+                    "(device reports {}, renderer targets {}). Unsupported Vulkan features are NOT enabled.",
+                    GetReadableVersion(properties.apiVersion),
+                    GetReadableVersion(TargetVulkanApiVersion));
+    } else {
+        ASSERT_MSG(properties.apiVersion >= TargetVulkanApiVersion,
+                   "Vulkan {}.{} is required, but only {}.{} is supported by device!",
+                   VK_VERSION_MAJOR(TargetVulkanApiVersion), VK_VERSION_MINOR(TargetVulkanApiVersion),
+                   VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion));
+    }
 
     // B4S: a device that cannot be made stops here with its reason, not later on a null device.
     const bool device_created = CreateDevice(window_info.type != Frontend::WindowSystemType::Headless);
