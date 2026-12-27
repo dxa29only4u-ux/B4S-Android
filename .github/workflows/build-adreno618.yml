@@ -1,0 +1,101 @@
+name: Build B4S Android (Adreno 618 diagnostic)
+
+on:
+  push:
+    branches:
+      - adreno618-vulkan11-compat
+    paths:
+      - '.github/workflows/build-adreno618.yml'
+      - 'app/**'
+      - 'runtime/**'
+      - 'tools/**'
+      - 'patches/**'
+      - 'third_party/**'
+      - 'gradle/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'NOTICE.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: b4s-adreno618-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ARM64 diagnostic APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout diagnostic branch
+        uses: actions/checkout@v4
+        with:
+          ref: adreno618-vulkan11-compat
+          submodules: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build components
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.28.0"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.1.0'
+
+      - name: Fetch pinned native dependencies
+        run: bash tools/deps/fetch_deps.sh fex deps ext driver deflate
+
+      - name: Build native ARM64 libraries
+        env:
+          WS: ${{ runner.temp }}/b4s-ws
+          B4S: ${{ github.workspace }}
+          EXT: ${{ github.workspace }}/third_party/ext
+          NDK: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          JOBS: '2'
+        run: |
+          mkdir -p "$WS"
+          WS="$WS" B4S="$B4S" EXT="$EXT" NDK="$NDK" JOBS="$JOBS" \
+            bash tools/app/build_native_linux.sh
+
+      - name: Stage native libraries and bundled driver
+        run: |
+          mkdir -p build/app-native/jniLibs/arm64-v8a
+          mkdir -p build/app-native/assets/gpu_driver
+          cp "${{ runner.temp }}/b4s-ws/out/jniLibs/arm64-v8a/"*.so \
+            build/app-native/jniLibs/arm64-v8a/
+          cp third_party/drivers/vauzi-710-v4.6/libvulkan_freedreno.so \
+            build/app-native/assets/gpu_driver/
+          echo "Diagnostic APK intentionally omits librecomp.so; game code uses the slower FEX fallback."
+
+      - name: Build APK
+        run: |
+          gradle assembleNormalRelease \
+            -Pb4sVersionCode=${{ github.run_number }} \
+            -Pb4sVersionName=0.1.0-vk11diag
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: B4S-Adreno618-Vulkan11-Diagnostic-ARM64
+          path: app/build/outputs/apk/normal/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
