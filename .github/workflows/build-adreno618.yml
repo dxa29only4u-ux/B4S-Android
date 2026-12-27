@@ -44,18 +44,21 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android build components
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager \
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "ndk;28.2.13676358" \
             "cmake;3.28.0"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/16.0/bin" >> "$GITHUB_PATH"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -70,9 +73,9 @@ jobs:
           WS: ${{ runner.temp }}/b4s-ws
           B4S: ${{ github.workspace }}
           EXT: ${{ github.workspace }}/third_party/ext
-          NDK: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           JOBS: '2'
         run: |
+          export NDK="$ANDROID_HOME/ndk/28.2.13676358"
           mkdir -p "$WS"
           WS="$WS" B4S="$B4S" EXT="$EXT" NDK="$NDK" JOBS="$JOBS" \
             bash tools/app/build_native_linux.sh
