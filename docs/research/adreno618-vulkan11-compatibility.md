@@ -66,3 +66,17 @@ do not assume that binary is interchangeable with an A6xx build.
 
 This document is a scope/feasibility record to prevent a misleading compatibility bypass from being
 mistaken for a working port.
+
+## Experimental assertion bypass (diagnostic only)
+
+The branch also contains an opt-in probe in `vk_instance.cpp`:
+
+- Set environment variable `BB_VK11_BYPASS=1` to skip only the Vulkan API-version assertion.
+- The reported API version is not modified.
+- No Vulkan 1.2/1.3 feature is force-enabled.
+- The default behavior remains unchanged when the variable is unset.
+- This is expected to expose the next blocker during device creation; it is not a compatibility fix.
+
+Do not distribute this as a working stock-driver mode. If it proceeds past the assertion, capture the complete log
+from startup through the next failure. In particular, watch for unsupported feature-chain queries, missing
+device extensions, failed logical-device creation, and shader-module/pipeline failures.
