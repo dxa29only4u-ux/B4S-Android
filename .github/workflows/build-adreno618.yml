@@ -11,6 +11,7 @@ on:
       - 'tools/**'
       - 'patches/**'
       - 'third_party/**'
+      - 'docs/**'
       - 'gradle/**'
       - 'build.gradle'
       - 'settings.gradle'
